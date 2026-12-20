@@ -34,7 +34,8 @@
     "lint": "eslint src tests",
     "check:site": "node --check public/site.js && node scripts/check-site.cjs",
     "check": "npm run lint && npm run test && npm run typecheck && npm run check:site && npm run build",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "release": "node scripts/release.cjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

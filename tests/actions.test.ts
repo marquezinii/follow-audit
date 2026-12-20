@@ -8,7 +8,7 @@ import {
   undoableUnfollows, type LogEntry,
 } from '../src/actions';
 import { runSequential, type Account } from '../src/core';
-import { RELEASED, VERSION, isStale } from '../src/version';
+import { CHANNEL_GLOBAL, RELEASED, VERSION, isStale, takeChannel, updatesItself } from '../src/version';
 import { toXlsx } from '../src/xlsx';
 
 const item = (id: string) => ({ id, username: `user_${id}`, name: `User ${id}`, avatarUrl: '' });
@@ -117,4 +117,13 @@ void test('the baked-in version matches package.json and ages into a notice', ()
   assert.equal(VERSION, pkg.version);
   assert.equal(isStale(new Date(`${RELEASED}T12:00:00Z`)), false);
   assert.equal(isStale(new Date(Date.parse(`${RELEASED}T00:00:00Z`) + 46 * 86_400_000)), true);
+});
+
+void test('the install channel is read once and only self-updating channels skip the age notice', () => {
+  const scope: Record<string, unknown> = { [CHANNEL_GLOBAL]: 'store' };
+  assert.equal(takeChannel(scope), 'store');
+  assert.equal(CHANNEL_GLOBAL in scope, false);
+  assert.equal(takeChannel(scope), 'console');
+  assert.equal(takeChannel({ [CHANNEL_GLOBAL]: 'something-else' }), 'console');
+  assert.deepEqual((['console', 'userscript', 'store', 'unpacked'] as const).map(updatesItself), [false, true, true, false]);
 });

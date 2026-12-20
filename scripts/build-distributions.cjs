@@ -1,9 +1,11 @@
 /**
  * Packages the bundled script into its other distributions:
- *   public/followaudit.user.js         userscript (Tampermonkey, Violentmonkey) with auto-update
- *   public/followaudit-extension.zip   Manifest V3 extension for Chrome, Edge and Firefox
- *   dist/extension/                    the same extension, unpacked, for "Load unpacked"
- * Outputs are deterministic, so CI can verify the committed copies are current.
+ *   public/followaudit.user.js           userscript (Tampermonkey, Violentmonkey) with auto-update
+ *   public/followaudit-extension.zip     Chromium extension for "Load unpacked" (Chrome, Edge, Brave…), linked from the website
+ *   dist/extension/                      the same extension, unpacked
+ *   dist/store/followaudit-chrome-vX.zip  Chrome Web Store and Edge Add-ons upload
+ *   dist/store/followaudit-firefox-vX.zip addons.mozilla.org upload (dist/extension-firefox/ unpacked, for web-ext lint)
+ * Outputs are deterministic, so CI can verify the committed copies are current and AMO reviewers can rebuild the same bytes.
  */
 const { mkdirSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
@@ -11,10 +13,14 @@ const { crc32 } = require('node:zlib');
 
 const root = join(__dirname, '..');
 const publicDir = join(root, 'public');
+const distDir = join(root, 'dist');
 const site = 'https://marquezinii.github.io/follow-audit/';
 const { version, description } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const bundle = readFileSync(join(root, 'dist', 'dist.js'), 'utf8').replace(/\n?\/\/# sourceMappingURL=.*\s*$/, '\n');
+const bundle = readFileSync(join(distDir, 'dist.js'), 'utf8').replace(/\n?\/\/# sourceMappingURL=.*\s*$/, '\n');
 const mark = readFileSync(join(root, 'src', 'assets', 'mark.svg'), 'utf8').replaceAll('fa-', 'fal-').trim();
+// The bundle reads (and clears) this global to learn how it was installed: see takeChannel in src/version.ts.
+const channelGlobal = /CHANNEL_GLOBAL = '([^']+)'/.exec(readFileSync(join(root, 'src', 'version.ts'), 'utf8'))[1];
+const setChannel = (channel) => `globalThis[${JSON.stringify(channelGlobal)}] = ${JSON.stringify(channel)};`;
 
 // ── Userscript ──────────────────────────────────────────────────────────────
 const userscript = `// ==UserScript==
@@ -42,6 +48,7 @@ const userscript = `// ==UserScript==
   'use strict';
   const APP_ID = 'follow-audit-app';
   const launch = () => {
+${setChannel('userscript')}
 ${bundle.trim()}
   };
   const host = document.createElement('div');
@@ -58,18 +65,27 @@ ${bundle.trim()}
 writeFileSync(join(publicDir, 'followaudit.user.js'), userscript);
 
 // ── Extension ───────────────────────────────────────────────────────────────
-const manifest = {
+const icons = Object.fromEntries([16, 32, 48, 128].map((size) => [size, `icon-${size}.png`]));
+const iconFiles = Object.values(icons).map((name) => [name, readFileSync(join(root, 'assets', 'extension', name))]);
+const common = {
   manifest_version: 3,
   name: 'FollowAudit',
   version,
   description: 'See who doesn’t follow you back and who unfollowed you on Instagram. Runs only when you click it, only in your tab.',
   homepage_url: site,
-  action: { default_title: 'Open FollowAudit', default_icon: { 48: 'icon-48.png', 128: 'icon-128.png' } },
-  icons: { 48: 'icon-48.png', 128: 'icon-128.png' },
+  action: { default_title: 'Open FollowAudit', default_icon: { 16: icons[16], 32: icons[32] } },
+  icons,
   // activeTab + scripting: the extension can touch a page only after you click its button on that tab.
   permissions: ['activeTab', 'scripting'],
-  background: { service_worker: 'background.js', scripts: ['background.js'] },
-  browser_specific_settings: { gecko: { id: 'followaudit@marquezinii.github.io', strict_min_version: '128.0', data_collection_permissions: { required: ['none'] } } },
+};
+const manifests = {
+  chromium: { ...common, minimum_chrome_version: '116', background: { service_worker: 'background.js' } },
+  // Firefox runs MV3 background scripts as event pages and needs an add-on id for addons.mozilla.org.
+  firefox: {
+    ...common,
+    background: { scripts: ['background.js'] },
+    browser_specific_settings: { gecko: { id: 'followaudit@marquezinii.github.io', strict_min_version: '140.0', data_collection_permissions: { required: ['none'] } } },
+  },
 };
 const background = `// FollowAudit ${version}: inject the panel into the current Instagram or TikTok tab when the toolbar button is clicked.
 const api = globalThis.browser ?? globalThis.chrome;
@@ -80,23 +96,40 @@ api.action.onClicked.addListener(async (tab) => {
     await api.tabs.create({ url: 'https://www.instagram.com/' });
     return;
   }
-  await api.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', files: ['followaudit.js'] });
+  await api.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', files: ['channel.js', 'followaudit.js'] });
 });
 `;
-const files = [
-  ['manifest.json', `${JSON.stringify(manifest, null, 2)}\n`],
-  ['background.js', background],
-  ['followaudit.js', bundle],
-  ['icon-48.png', readFileSync(join(publicDir, 'favicon-48.png'))],
-  ['icon-128.png', readFileSync(join(publicDir, 'icon-192.png'))],
-  ['LICENSE', readFileSync(join(root, 'LICENSE'))],
-];
 
-const unpacked = join(root, 'dist', 'extension');
-rmSync(unpacked, { recursive: true, force: true });
-mkdirSync(unpacked, { recursive: true });
-for (const [name, content] of files) writeFileSync(join(unpacked, name), content);
-writeFileSync(join(publicDir, 'followaudit-extension.zip'), zip(files));
+/** One extension package: the browser decides the manifest, the channel whether the panel nags about its age. */
+function extension(browser, channel) {
+  return [
+    ['manifest.json', `${JSON.stringify(manifests[browser], null, 2)}\n`],
+    ['background.js', background],
+    ['channel.js', `${setChannel(channel)}\n`],
+    ['followaudit.js', bundle],
+    ...iconFiles,
+    ['LICENSE', readFileSync(join(root, 'LICENSE'))],
+  ];
+}
+
+function writeFolder(folder, files) {
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder, { recursive: true });
+  for (const [name, content] of files) writeFileSync(join(folder, name), content);
+}
+
+// Unpacked copies don't update themselves, so they keep the age notice; store installs do, so they skip it.
+const unpacked = extension('chromium', 'unpacked');
+writeFolder(join(distDir, 'extension'), unpacked);
+writeFileSync(join(publicDir, 'followaudit-extension.zip'), zip(unpacked));
+
+const storeDir = join(distDir, 'store');
+rmSync(storeDir, { recursive: true, force: true });
+mkdirSync(storeDir, { recursive: true });
+writeFileSync(join(storeDir, `followaudit-chrome-v${version}.zip`), zip(extension('chromium', 'store')));
+const firefox = extension('firefox', 'store');
+writeFolder(join(distDir, 'extension-firefox'), firefox);
+writeFileSync(join(storeDir, `followaudit-firefox-v${version}.zip`), zip(firefox));
 
 /** Stored (uncompressed) ZIP with a fixed 1980-01-01 timestamp, so identical inputs give identical bytes. */
 function zip(entries) {
@@ -141,4 +174,4 @@ function zip(entries) {
   return Buffer.concat([...parts, ...central, end]);
 }
 
-console.log(`Distributions: followaudit.user.js and followaudit-extension.zip (${description ? 'v' : ''}${version}).`);
+console.log(`Distributions ${description ? 'v' : ''}${version}: followaudit.user.js, followaudit-extension.zip and the store packages in dist/store/.`);

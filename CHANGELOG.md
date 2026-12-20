@@ -2,6 +2,20 @@
 
 All notable project changes are documented here.
 
+## Unreleased
+
+### Added
+
+- Store-ready extension packages: one for the Chrome Web Store and Edge Add-ons, one for Firefox Add-ons, built from the same bundle with a manifest per browser, and 16, 32, 48 and 128 px icons.
+- Release workflow: pushing a `vX.Y.Z` tag checks that it matches the version, runs the quality gate and publishes a GitHub Release with the store packages, a source package for the Firefox review, the userscript and the unpacked extension. `npm run release -- X.Y.Z` prepares the version, date and changelog.
+- Install guide per browser in the README, a privacy policy (`PRIVACY.md`) and the store listing checklist (`STORE.md`).
+
+### Changed
+
+- Store extensions and the userscript update themselves, so they no longer show the “more than 45 days old” notice. Console copies and the unpacked extension still do.
+- The unpacked extension zip is now built for Chromium browsers only; Firefox gets its own package through Firefox Add-ons.
+- The website's extension link now says it is the Chrome or Edge extension for developer mode, in every language.
+
 ## 3.1.0 — 2026-11-18
 
 ### Added

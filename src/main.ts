@@ -18,10 +18,12 @@ import { parseTikTokExport, pendingTikTokReviewAccounts } from './tiktok';
 import { icon } from './ui/icons';
 import { languageCode, layout, type Platform, type Segment, type ToolScreen } from './ui/layout';
 import { styles } from './ui/styles';
-import { RELEASED, VERSION, isStale } from './version';
+import { RELEASED, VERSION, isStale, takeChannel, updatesItself } from './version';
 import { toXlsx } from './xlsx';
 
 const HOST_ID = 'follow-audit-app';
+/** Read before anything else, so the marker never outlives this run. */
+const SELF_UPDATING = updatesItself(takeChannel());
 const LOCALE_KEY = `${STORAGE_PREFIX}language`;
 const THEME_KEY = `${STORAGE_PREFIX}theme`;
 const DENSITY_KEY = `${STORAGE_PREFIX}density`;
@@ -286,7 +288,7 @@ function start(): void {
       get('#resume-title').textContent = text('resume_title', { count: number(remainingItems(pendingQueue).length) });
       get('#resume-body').textContent = text('resume_body', { action: text(ACTION_COPY[pendingQueue.action].name), date: formatDateTime(pendingQueue.createdAt) });
     }
-    get('#update-notice').hidden = !(contractBroken || (!previewMode && isStale(new Date())));
+    get('#update-notice').hidden = !(contractBroken || (!previewMode && !SELF_UPDATING && isStale(new Date())));
     get('#update-text').textContent = contractBroken ? text('status_contract_changed') : text('update_stale', { date: formatDate(`${RELEASED}T12:00:00Z`) });
     const chip = get<HTMLButtonElement>('#changes');
     chip.hidden = changes !== 'baseline';

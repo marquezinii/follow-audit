@@ -77,7 +77,7 @@ Instagram doesn't show this itself. FollowAudit saves your follower list in your
 
 ### Does it need my password or an app?
 
-No. It runs in the Instagram tab you already have open and uses that session. There is no app, extension, login, server or analytics.
+No. It runs in the Instagram tab you already have open and uses that session. There is no app, login, server or analytics. The optional browser extension and userscript only add a button that opens the same panel in that tab.
 
 ### Does it work on TikTok?
 
@@ -109,7 +109,28 @@ The destructive path is intentionally slower than the review path:
 3. Open Developer Tools (<kbd>F12</kbd>, or <kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>J</kbd> on macOS), switch to **Console**, paste the script, and press <kbd>Enter</kbd>. Chrome may ask you to type `allow pasting` the first time.
 4. On Instagram, choose a list and run the audit. On TikTok, import the extracted `Follower.json` and `Following.json` files from **Settings and privacy → Account → Download your data** (request JSON format).
 
-**Without the console:** install the [userscript](https://marquezinii.github.io/follow-audit/followaudit.user.js) in Tampermonkey or Violentmonkey (it adds a small launcher button and updates itself), or download the [browser extension](https://marquezinii.github.io/follow-audit/followaudit-extension.zip) and load it unpacked in Chrome, Edge or Firefox. The extension only asks for `activeTab` and `scripting`: it can touch a page only after you click its button on that tab.
+### Install it instead of pasting
+
+The extension and the userscript add a FollowAudit button and update themselves, so you never paste or download again.
+
+| Browser | Install | Updates |
+| --- | --- | --- |
+| Chrome, Brave, Opera, Vivaldi, Arc | Chrome Web Store *(listing pending, see [STORE.md](STORE.md))* | automatic |
+| Edge | Microsoft Edge Add-ons *(listing pending)* | automatic |
+| Firefox | Firefox Add-ons *(listing pending)* | automatic |
+| Safari, or any browser above until its listing is live | [Userscript](https://marquezinii.github.io/follow-audit/followaudit.user.js) in Tampermonkey, Violentmonkey or Userscripts (Safari) | automatic |
+
+The extension only asks for `activeTab` and `scripting`: it can touch a page only after you click its button on that tab. In Chrome and Edge, Tampermonkey runs userscripts only after you turn on **Allow User Scripts** in its extension details (Chrome 138+) or **Developer mode** in `chrome://extensions` ([Tampermonkey FAQ](https://www.tampermonkey.net/faq.php?q=Q209)).
+
+<details>
+<summary>Load the extension unpacked (developer mode, no automatic updates)</summary>
+
+1. Download [followaudit-extension.zip](https://marquezinii.github.io/follow-audit/followaudit-extension.zip) (always the latest version, also attached to every [GitHub Release](https://github.com/marquezinii/follow-audit/releases)) and extract it to a folder you will keep.
+2. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode** and choose **Load unpacked**, then select that folder.
+3. To update, extract the new zip over the same folder and press the reload button on the FollowAudit card. Your protected accounts, history and log are kept: they live in the Instagram tab's storage, not in the extension.
+
+This copy shows a notice when it is more than 45 days old, like the console copy. The unpacked package is built for Chromium browsers; on Firefox use the userscript until the Firefox Add-ons listing is live.
+</details>
 
 Running the script again restores a minimized panel instead of opening a second one. The bundle refuses to start outside `instagram.com` or `tiktok.com`, except on localhost where it enters preview mode; add `?platform=tiktok` to inspect the TikTok state.
 
@@ -153,6 +174,10 @@ npm run check
 
 Runs ESLint, the Node test suite (including contract tests against anonymized Instagram response fixtures), TypeScript type checking, website validation (translations, CSP hash, per-language pages, hreflang, structured data, asset references), and the production build. CI runs the same gate plus `npm audit`, verifies that the committed distributables (`public/dist.js`, the userscript and the extension zip) match the sources, and runs the Playwright end-to-end suite (`npm run test:e2e`) against the local preview.
 
+### Releasing
+
+Add the changes under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md), then run `npm run release -- 3.2.0`. It sets the version everywhere, dates the changelog section, rebuilds and prints the commit, tag and push commands. Pushing the `v3.2.0` tag runs the Release workflow, which repeats the quality gate and publishes a GitHub Release with the Chrome/Edge and Firefox store packages, the source package for the Firefox review, the userscript and the unpacked extension. Uploading to each store is manual; see [STORE.md](STORE.md).
+
 ### Project map
 
 ```text
@@ -160,7 +185,7 @@ src/
 ├── core.ts          # validation, pagination, queue (halting, pacing hooks, ETA), snapshots, CSV
 ├── actions.ts       # resumable queue, action log, pacing, history, request import, JSON export
 ├── xlsx.ts          # dependency-free .xlsx writer
-├── version.ts       # release version and date baked into every copy
+├── version.ts       # release version, date and install channel baked into every copy
 ├── instagram.ts     # authenticated Instagram request boundary, pre-check and refusal detection
 ├── tiktok.ts        # official export parser and relationship comparison
 ├── storage.ts       # validated localStorage access, snapshots, protected-list backups
@@ -173,7 +198,8 @@ tests/               # deterministic checks for the critical logic, plus Instagr
 e2e/                 # Playwright end-to-end tests against the local preview
 public/              # GitHub Pages website (English source page, five translated pages generated at build) and the distributable dist.js
 assets/brand/        # source logo and mark files
-scripts/             # site checks, language pages and sitemap generation, build copy, userscript and extension packaging, local static server
+assets/extension/    # extension icons (16, 32, 48, 128)
+scripts/             # site checks, language pages and sitemap generation, build copy, userscript and extension packaging, release preparation, local static server
 ```
 
 ## Privacy model
@@ -198,7 +224,7 @@ scripts/             # site checks, language pages and sitemap generation, build
 - TikTok exports can lag behind recent account changes and must be requested in JSON format and extracted before import.
 - Closing or reloading the tab ends the active scan; an unfinished action queue can be resumed from the report.
 - Instagram's web app doesn't list follow requests you sent, so they come from its data download, which can be out of date.
-- Because Instagram's content policy blocks requests to other sites, a console copy can't check for updates; it shows a notice when it is more than 45 days old. The userscript updates itself.
+- Because Instagram's content policy blocks requests to other sites, a console copy can't check for updates; it shows a notice when it is more than 45 days old. Store extensions and the userscript update themselves and skip that notice; an unpacked extension keeps it.
 
 ## Contributing
 

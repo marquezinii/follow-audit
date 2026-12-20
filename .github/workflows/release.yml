@@ -1,0 +1,65 @@
+name: Release
+
+# Push a tag like v3.2.0 (npm run release -- 3.2.0 prepares it) to publish a GitHub Release with:
+#   followaudit-chrome-vX.zip   upload to the Chrome Web Store and Edge Add-ons
+#   followaudit-firefox-vX.zip  upload to addons.mozilla.org
+#   followaudit-source-vX.zip   source for the AMO review (the bundle is machine-generated)
+#   followaudit.user.js         the userscript
+#   followaudit-extension.zip   the Chromium extension for "Load unpacked"
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Tag matches the version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          src="$(sed -n "s/^export const VERSION = '\(.*\)';$/\1/p" src/version.ts)"
+          if [ "$tag" != "$pkg" ] || [ "$tag" != "$src" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json ($pkg) and src/version.ts ($src). Run npm run release -- $tag."
+            exit 1
+          fi
+          echo "VERSION=$tag" >> "$GITHUB_ENV"
+      - name: Quality gate
+        run: npm run check
+      - name: Distributables are up to date
+        run: git diff --exit-code -- public/dist.js public/followaudit.user.js public/followaudit-extension.zip || (echo "::error::A distributable in public/ is stale. Run npm run build and commit it." && exit 1)
+      - name: Release notes from the changelog
+        run: |
+          awk -v heading="## $VERSION " 'index($0, heading) == 1 { found = 1; next } found && /^## / { exit } found { print }' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "::error::CHANGELOG.md has no section for $VERSION." && exit 1; fi
+      - name: Source package for addons.mozilla.org
+        run: git archive --format=zip --prefix="follow-audit-$VERSION/" -o "dist/store/followaudit-source-v$VERSION.zip" HEAD
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "FollowAudit $VERSION" \
+            --notes-file notes.md \
+            --verify-tag \
+            "dist/store/followaudit-chrome-v$VERSION.zip" \
+            "dist/store/followaudit-firefox-v$VERSION.zip" \
+            "dist/store/followaudit-source-v$VERSION.zip" \
+            public/followaudit.user.js \
+            public/followaudit-extension.zip

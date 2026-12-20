@@ -1,6 +1,6 @@
 # FollowAudit
 
-> FollowAudit is a free, open-source (MIT) tool that shows who doesn't follow you back and who unfollowed you on Instagram, and compares your TikTok data export. It runs as a script pasted into the browser console of your own logged-in tab: no password, no app or extension, no backend, no analytics. Your lists never leave your browser.
+> FollowAudit is a free, open-source (MIT) tool that shows who doesn't follow you back and who unfollowed you on Instagram, and compares your TikTok data export. It runs as a script pasted into the browser console of your own logged-in tab, or from an optional userscript or browser extension that opens the same panel: no password, no app, no backend, no analytics. Your lists never leave your browser.
 
 ## What it does
 
